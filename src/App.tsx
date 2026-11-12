@@ -11,6 +11,9 @@ import {
   saveFoldersOrder,
   setProjectFolder,
   getPinnedIds,
+  getHiddenProjectIds,
+  hideProject,
+  unhideProject,
   togglePinnedId,
   getCollapsedFolders,
   toggleCollapsedFolder,
@@ -54,7 +57,8 @@ export function App() {
         return orderA - orderB;
       });
     }
-    return cached;
+    const hidden = getHiddenProjectIds();
+    return cached.filter(p => !hidden.includes(String(p.id)));
   }, [username]);
 
   const [projects, setProjects] = useState<ProjectItem[]>(() => initialCached);
@@ -67,6 +71,10 @@ export function App() {
 
   // Pinned (Favorites)
   const [pinnedIds, setPinnedIds] = useState<string[]>(() => getPinnedIds());
+
+  // Hidden Projects
+  const [hiddenIds, setHiddenIds] = useState<string[]>(() => getHiddenProjectIds());
+  const [showHiddenModal, setShowHiddenModal] = useState<boolean>(false);
 
   // Collapsed folders in All view
   const [collapsedFolders, setCollapsedFolders] = useState<Record<string, boolean>>(() => getCollapsedFolders());
@@ -153,6 +161,9 @@ export function App() {
           if (Array.isArray(remote.pinnedIds)) {
             setPinnedIds(remote.pinnedIds);
           }
+          if (Array.isArray(remote.hiddenProjectIds)) {
+            setHiddenIds(remote.hiddenProjectIds);
+          }
         }
 
         const savedOrder = getProjectOrder();
@@ -200,6 +211,9 @@ export function App() {
         if (Array.isArray(remote.pinnedIds)) {
           setPinnedIds(remote.pinnedIds);
         }
+        if (Array.isArray(remote.hiddenProjectIds)) {
+          setHiddenIds(remote.hiddenProjectIds);
+        }
       }
       await loadData(username, true);
     } catch (e) {
@@ -221,6 +235,7 @@ export function App() {
       const restored = await restoreBackupConfigFile(file);
       if (restored.folders) setFolders(restored.folders);
       if (restored.pinnedIds) setPinnedIds(restored.pinnedIds);
+      if (restored.hiddenProjectIds) setHiddenIds(restored.hiddenProjectIds);
       await loadData(username, true);
     } catch (err: any) {
       setErrorMsg(err.message || '백업 복원에 실패했습니다.');
@@ -228,6 +243,19 @@ export function App() {
       setIsLoading(false);
     }
   }, [username]);
+
+  // Hide / Unhide Project
+  const handleHideProject = useCallback((projectId: string | number) => {
+    const updated = hideProject(projectId);
+    setHiddenIds(updated);
+    triggerAutoCloudSave();
+  }, []);
+
+  const handleUnhideProject = useCallback((projectId: string | number) => {
+    const updated = unhideProject(projectId);
+    setHiddenIds(updated);
+    triggerAutoCloudSave();
+  }, []);
 
   // Folder Operations (Memoized with useCallback)
   const handleAddFolder = useCallback((name: string) => {
@@ -344,8 +372,8 @@ export function App() {
 
   // Always show deployed projects
   const deployedProjects = useMemo(() => {
-    return projects.filter(p => !!p.deployUrl);
-  }, [projects]);
+    return projects.filter(p => !!p.deployUrl && !hiddenIds.includes(String(p.id)));
+  }, [projects, hiddenIds]);
 
   // Counts per folder
   const projectCounts = useMemo(() => {
@@ -362,6 +390,10 @@ export function App() {
 
     return counts;
   }, [deployedProjects, folders]);
+
+  const hiddenProjects = useMemo(() => {
+    return projects.filter(p => hiddenIds.includes(String(p.id)));
+  }, [projects, hiddenIds]);
 
   // Total Deployed
   const totalDeployed = deployedProjects.length;
@@ -512,6 +544,7 @@ export function App() {
                             onTogglePin={handleTogglePin}
                             onDescriptionChange={handleDescriptionChange}
                             onReorderProject={handleReorderProject}
+                            onHideProject={handleHideProject}
                           />
                         ))}
                       </div>
@@ -533,6 +566,7 @@ export function App() {
                   onTogglePin={handleTogglePin}
                   onDescriptionChange={handleDescriptionChange}
                   onReorderProject={handleReorderProject}
+                  onHideProject={handleHideProject}
                 />
               ))}
             </div>
@@ -546,7 +580,55 @@ export function App() {
           </div>
         )}
 
+        {/* Hidden Projects Manage Link & Modal */}
+        {hiddenProjects.length > 0 && (
+          <div className="pt-4 pb-8 flex justify-center">
+            <button
+              type="button"
+              onClick={() => setShowHiddenModal(true)}
+              className="text-xs font-medium text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
+            >
+              대시보드에서 숨긴 프로젝트 ({hiddenProjects.length}개) 관리
+            </button>
+          </div>
+        )}
+
+        {showHiddenModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-150">
+            <div className="w-full max-w-md rounded-3xl bg-white dark:bg-[#1a1c23] shadow-2xl border border-gray-100 dark:border-white/10 p-6 space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-white/5">
+                <h3 className="text-base font-bold text-gray-900 dark:text-white">숨긴 프로젝트 목록</h3>
+                <button
+                  type="button"
+                  onClick={() => setShowHiddenModal(false)}
+                  className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-sm font-semibold"
+                >
+                  닫기
+                </button>
+              </div>
+
+              <div className="space-y-2 max-h-72 overflow-y-auto">
+                {hiddenProjects.map(hp => (
+                  <div key={hp.id} className="flex items-center justify-between p-3 rounded-2xl bg-gray-50 dark:bg-white/5 border border-gray-100 dark:border-white/5">
+                    <div>
+                      <p className="text-sm font-bold text-gray-900 dark:text-white">{hp.name}</p>
+                      <p className="text-xs text-gray-400 line-clamp-1">{hp.description || '설명 없음'}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleUnhideProject(hp.id)}
+                      className="px-3 py-1.5 text-xs font-semibold rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition-colors"
+                    >
+                      다시 표시
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
       </main>
+
 
     </div>
   );

@@ -43,6 +43,7 @@ export interface AppConfig {
   folders: Folder[];
   projectFolders: Record<string, string>;
   pinnedIds: string[];
+  hiddenProjectIds?: string[];
   projectOrder: string[];
   customDescriptions: Record<string, string>;
 }

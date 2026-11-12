@@ -92,6 +92,36 @@ export function setProjectFolder(projectId: string | number, folderId: string): 
   localStorage.setItem(PROJECT_FOLDER_MAP_KEY, JSON.stringify(map));
 }
 
+
+const HIDDEN_PROJECTS_KEY = 'gitdeploy_hidden_projects_v1';
+export function getHiddenProjectIds(): string[] {
+  try {
+    const raw = localStorage.getItem(HIDDEN_PROJECTS_KEY);
+    return raw ? JSON.parse(raw) : ['1443891583'];
+  } catch {
+    return ['1443891583'];
+  }
+}
+
+export function hideProject(projectId: string | number): string[] {
+  const current = getHiddenProjectIds();
+  const idStr = String(projectId);
+  if (!current.includes(idStr)) {
+    const updated = [...current, idStr];
+    localStorage.setItem(HIDDEN_PROJECTS_KEY, JSON.stringify(updated));
+    return updated;
+  }
+  return current;
+}
+
+export function unhideProject(projectId: string | number): string[] {
+  const current = getHiddenProjectIds();
+  const idStr = String(projectId);
+  const updated = current.filter(id => id !== idStr);
+  localStorage.setItem(HIDDEN_PROJECTS_KEY, JSON.stringify(updated));
+  return updated;
+}
+
 const PINNED_KEY = 'gitdeploy_pinned_ids_v1';
 export function getPinnedIds(): string[] {
   try {
@@ -157,6 +187,7 @@ export function exportFullConfig(): AppConfig {
     folders: getFolders(),
     projectFolders: getProjectFolderMap(),
     pinnedIds: getPinnedIds(),
+    hiddenProjectIds: getHiddenProjectIds(),
     projectOrder: getProjectOrder(),
     customDescriptions: getCustomDescriptionMap(),
   };
@@ -169,6 +200,9 @@ export function applyFullConfig(config: AppConfig): void {
   }
   if (config.projectFolders) {
     localStorage.setItem(PROJECT_FOLDER_MAP_KEY, JSON.stringify(config.projectFolders));
+  }
+  if (Array.isArray(config.hiddenProjectIds)) {
+    localStorage.setItem(HIDDEN_PROJECTS_KEY, JSON.stringify(config.hiddenProjectIds));
   }
   if (Array.isArray(config.pinnedIds)) {
     localStorage.setItem(PINNED_KEY, JSON.stringify(config.pinnedIds));
@@ -203,6 +237,11 @@ export function smartMergeConfig(local: AppConfig, remote: AppConfig): AppConfig
     ...(local.projectFolders || {}),
   };
 
+  const hiddenSet = new Set<string>([
+    ...(remote.hiddenProjectIds || []),
+    ...(local.hiddenProjectIds || []),
+  ]);
+
   const pinSet = new Set<string>([
     ...(remote.pinnedIds || []),
     ...(local.pinnedIds || []),
@@ -223,6 +262,7 @@ export function smartMergeConfig(local: AppConfig, remote: AppConfig): AppConfig
     folders: Array.from(folderMap.values()),
     projectFolders: mergedProjectFolders,
     pinnedIds: Array.from(pinSet),
+    hiddenProjectIds: Array.from(hiddenSet),
     projectOrder: remote.projectOrder && remote.projectOrder.length > 0 ? remote.projectOrder : local.projectOrder || [],
     customDescriptions: mergedDescriptions,
   };

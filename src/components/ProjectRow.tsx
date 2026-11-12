@@ -8,7 +8,8 @@ import {
   ChevronRight,
   Check, 
   Star, 
-  Pencil, 
+  Pencil,
+  X, 
   GripVertical 
 } from 'lucide-react';
 
@@ -19,6 +20,7 @@ interface ProjectRowProps {
   onTogglePin: (projectId: string | number) => void;
   onDescriptionChange: (projectId: string | number, newDesc: string) => void;
   onReorderProject: (sourceId: string | number, targetId: string | number) => void;
+  onHideProject?: (projectId: string | number) => void;
 }
 
 export const ProjectRow: React.FC<ProjectRowProps> = React.memo(({
@@ -28,6 +30,7 @@ export const ProjectRow: React.FC<ProjectRowProps> = React.memo(({
   onTogglePin,
   onDescriptionChange,
   onReorderProject,
+  onHideProject,
 }) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isEditingDesc, setIsEditingDesc] = useState(false);
@@ -258,6 +261,21 @@ export const ProjectRow: React.FC<ProjectRowProps> = React.memo(({
             <span>배포</span>
             <ArrowUpRight className="w-3 h-3" />
           </a>
+        )}
+
+                {/* Hide from dashboard button */}
+        {onHideProject && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onHideProject(project.id);
+            }}
+            title="대시보드에서 숨기기"
+            className="p-1 sm:p-1.5 rounded-lg text-gray-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-all opacity-60 hover:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
         )}
 
         {/* GitHub link */}
